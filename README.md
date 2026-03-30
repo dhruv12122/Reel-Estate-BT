@@ -7,11 +7,12 @@
 ```
 real-estate-platform/
 ├── contracts/
+│   ├── PropertyFactory.sol      # Factory to deploy new properties dynamically
 │   ├── PropertyToken.sol        # ERC-20, 100 tokens = 100% ownership
 │   ├── RentalDistribution.sol   # Epoch-based dividend distribution
 │   └── Marketplace.sol          # Primary + secondary token trading
 ├── scripts/
-│   ├── deploy.js                # Deploys all 3 contracts
+│   ├── deploy.js                # Deploys Factory + 2 Mock Properties
 │   └── simulate.js              # Full demo simulation (local)
 ├── test/
 │   └── RealEstatePlatform.test.js  # 13 comprehensive tests
@@ -28,7 +29,8 @@ real-estate-platform/
 
 | Contract | Purpose |
 |---|---|
-| `PropertyToken` | ERC-20 token. 100 PROP = 100% property. All minted to deployer. |
+| `PropertyFactory` | Decentralized registry. Deploys the other 3 contracts for every new property added. |
+| `PropertyToken` | ERC-20 token. 100 PROP = 100% property. All initial supply minted to the property creator. |
 | `RentalDistribution` | Owner deposits ETH as rent. Holders claim proportional share. |
 | `Marketplace` | Buy from owner (primary) or list/buy from other holders (secondary). |
 
@@ -83,9 +85,7 @@ Edit `frontend/src/config/contracts.js`:
 ```js
 export const NETWORK_CHAIN_ID = 31337;   // local Hardhat
 export const CONTRACT_ADDRESSES = {
-  propertyToken:      "0x...",   // paste from deploy output
-  rentalDistribution: "0x...",
-  marketplace:        "0x...",
+  propertyFactory: "0x...",   // paste the Factory address from deploy output
 };
 ```
 
@@ -144,11 +144,12 @@ npx hardhat run scripts/simulate.js --network hardhat
 ```
 
 This simulates:
-1. ✅ Property tokenized into 100 PROP
-2. ✅ 5 users (Alice/Bob/Carol/Dave/Eve) buy tokens
-3. ✅ 2 months of rental income deposited
-4. ✅ All users claim dividends proportionally
-5. ✅ Alice sells 5 tokens to Bob on the secondary market
+1. ✅ PropertyFactory deployed
+2. ✅ 2 Properties ("Palm Heights" and "Ocean View") created programmatically
+3. ✅ 5 users (Alice/Bob/Carol/Dave/Eve) buy tokens on Palm Heights
+4. ✅ 2 months of rental income deposited
+5. ✅ All users claim dividends proportionally
+6. ✅ Alice sells 5 tokens to Carol on the secondary market
 
 ### Manual frontend flow
 1. Open `http://localhost:3000`
