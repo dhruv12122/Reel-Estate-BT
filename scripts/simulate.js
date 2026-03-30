@@ -1,11 +1,3 @@
-/**
- * scripts/simulate.js
- * Full demo simulation: deploys all contracts, simulates 5 users buying tokens,
- * deposits rental income, and claims dividends.
- *
- * Run on local hardhat node: npx hardhat run scripts/simulate.js --network hardhat
- */
-
 const hre = require("hardhat");
 const { ethers } = hre;
 
@@ -13,119 +5,62 @@ async function main() {
   const signers = await ethers.getSigners();
   const [owner, alice, bob, carol, dave, eve] = signers;
 
-  const PRICE = ethers.parseEther("0.01"); // 0.01 ETH per token
+  const PRICE = ethers.parseEther("0.01");
 
   console.log("═".repeat(60));
-  console.log("  TOKENIZED REAL ESTATE - FULL DEMO SIMULATION");
+  console.log("  MULTI-PROPERTY DEMO SIMULATION");
   console.log("═".repeat(60));
-  console.log("Owner:", owner.address);
 
-  // ── Deploy contracts ────────────────────────────────────────────────────
-  console.log("\n▶ Deploying contracts...");
+  // Deploy Factory
+  const Factory = await ethers.getContractFactory("PropertyFactory");
+  const factory = await Factory.deploy();
+  await factory.waitForDeployment();
+  const factoryAddr = await factory.getAddress();
+  console.log("\n▶ PropertyFactory deployed:", factoryAddr);
 
-  const PT = await ethers.getContractFactory("PropertyToken");
-  const propertyToken = await PT.deploy("Palm Heights Residency", "Bandra West, Mumbai", 1_00_00_00_000n);
-  await propertyToken.waitForDeployment();
-  const ptAddr = await propertyToken.getAddress();
+  // Create Property
+  console.log("\n▶ Creating Property 1: Palm Heights...");
+  let tx = await factory.createProperty("Palm Heights", "Mumbai", 1_00_00_00_000n, PRICE);
+  await tx.wait();
 
-  const RD = await ethers.getContractFactory("RentalDistribution");
-  const rentalDist = await RD.deploy(ptAddr);
-  await rentalDist.waitForDeployment();
-  const rdAddr = await rentalDist.getAddress();
+  // Get Property 0 addresses
+  const p1 = await factory.getProperty(0);
+  console.log("  PropertyToken:      ", p1.propertyToken);
+  console.log("  RentalDistribution: ", p1.rentalDistribution);
+  console.log("  Marketplace:        ", p1.marketplace);
 
-  const MP = await ethers.getContractFactory("Marketplace");
-  const marketplace = await MP.deploy(ptAddr, PRICE);
-  await marketplace.waitForDeployment();
-  const mpAddr = await marketplace.getAddress();
-
-  console.log("  PropertyToken:        ", ptAddr);
-  console.log("  RentalDistribution:   ", rdAddr);
-  console.log("  Marketplace:          ", mpAddr);
+  const pt = await ethers.getContractAt("PropertyToken", p1.propertyToken);
+  const rd = await ethers.getContractAt("RentalDistribution", p1.rentalDistribution);
+  const mp = await ethers.getContractAt("Marketplace", p1.marketplace);
 
   // Approve marketplace for all owner tokens
-  await propertyToken.approve(mpAddr, await propertyToken.totalSupply());
-  console.log("  Owner approved marketplace for all tokens ✓");
+  await pt.approve(p1.marketplace, await pt.totalSupply());
+  console.log("  Owner approved marketplace for all 100 tokens ✓");
 
-  // ── Step 1: Users buy tokens ────────────────────────────────────────────
-  console.log("\n▶ Step 1: 5 users buying tokens from owner...");
+  // Step 1: Users buy tokens
+  console.log("\n▶ Step 1: Alice and Bob buying tokens...");
+  await mp.connect(alice).buyFromOwner(20, { value: PRICE * 20n });
+  await mp.connect(bob).buyFromOwner(15, { value: PRICE * 15n });
+  console.log(`  Alice bought 20 tokens. Bob bought 15.`);
 
-  const buyers = [
-    { name: "Alice", signer: alice, tokens: 20 },
-    { name: "Bob",   signer: bob,   tokens: 15 },
-    { name: "Carol", signer: carol, tokens: 25 },
-    { name: "Dave",  signer: dave,  tokens: 10 },
-    { name: "Eve",   signer: eve,   tokens: 10 },
-  ];
+  // Step 2: Deposit rental income
+  console.log("\n▶ Step 2: Depositing 1 ETH rental income...");
+  await rd.depositRental({ value: ethers.parseEther("1") });
 
-  for (const buyer of buyers) {
-    const cost = PRICE * BigInt(buyer.tokens);
-    await marketplace.connect(buyer.signer).buyFromOwner(buyer.tokens, { value: cost });
-    const bal = ethers.formatUnits(await propertyToken.balanceOf(buyer.signer.address), 18);
-    console.log(`  ${buyer.name} bought ${buyer.tokens} tokens → balance: ${bal} PROP`);
-  }
+  // Step 3: Alice claims
+  console.log("\n▶ Step 3: Alice claims dividends...");
+  await rd.connect(alice).claimAll();
+  console.log(`  Alice claimed successfully.`);
 
-  const ownerBal = ethers.formatUnits(await propertyToken.balanceOf(owner.address), 18);
-  console.log(`  Owner remaining: ${ownerBal} PROP`);
+  // Step 4: Secondary Trade
+  console.log("\n▶ Step 4: Secondary market — Alice sells 5 tokens to Carol...");
+  const listPrice = ethers.parseEther("0.012");
+  await pt.connect(alice).approve(p1.marketplace, ethers.parseEther("5"));
+  await mp.connect(alice).createListing(5, listPrice);
+  await mp.connect(carol).buyFromListing(0, { value: listPrice * 5n });
+  console.log("  Trade executed.");
 
-  // ── Step 2: Deposit rental income ───────────────────────────────────────
-  console.log("\n▶ Step 2: Simulating rental income deposit (2 months)...");
-
-  await rentalDist.depositRental({ value: ethers.parseEther("1") });
-  console.log("  Month 1: Deposited 1 ETH rental income");
-
-  await rentalDist.depositRental({ value: ethers.parseEther("0.5") });
-  console.log("  Month 2: Deposited 0.5 ETH rental income");
-
-  const totalEpochs = await rentalDist.epochCount();
-  console.log(`  Total epochs: ${totalEpochs}`);
-
-  // ── Step 3: View pending dividends ──────────────────────────────────────
-  console.log("\n▶ Step 3: Pending dividends after 2 months...");
-  for (const buyer of buyers) {
-    const pending = await rentalDist.pendingDividends(buyer.signer.address);
-    console.log(`  ${buyer.name}: ${ethers.formatEther(pending)} ETH`);
-  }
-
-  // ── Step 4: Users claim dividends ───────────────────────────────────────
-  console.log("\n▶ Step 4: Users claiming dividends...");
-  for (const buyer of buyers) {
-    const before = await ethers.provider.getBalance(buyer.signer.address);
-    await rentalDist.connect(buyer.signer).claimAll();
-    const after = await ethers.provider.getBalance(buyer.signer.address);
-    const diff = after - before;
-    console.log(`  ${buyer.name} claimed: ~${parseFloat(ethers.formatEther(diff)).toFixed(4)} ETH (net after gas)`);
-  }
-
-  // ── Step 5: Secondary market trade ─────────────────────────────────────
-  console.log("\n▶ Step 5: Secondary market — Alice sells 5 tokens to Bob...");
-  const listPrice = ethers.parseEther("0.012"); // slightly above primary price
-  await propertyToken.connect(alice).approve(mpAddr, ethers.parseEther("5"));
-  const listTx = await marketplace.connect(alice).createListing(5, listPrice);
-  await listTx.wait();
-  console.log(`  Alice created listing: 5 PROP @ ${ethers.formatEther(listPrice)} ETH/token`);
-
-  const listCost = listPrice * 5n;
-  await marketplace.connect(bob).buyFromListing(0, { value: listCost });
-  console.log(`  Bob bought Alice's listing for ${ethers.formatEther(listCost)} ETH`);
-
-  const aliceFinal = ethers.formatUnits(await propertyToken.balanceOf(alice.address), 18);
-  const bobFinal   = ethers.formatUnits(await propertyToken.balanceOf(bob.address), 18);
-  console.log(`  Alice final balance: ${aliceFinal} PROP`);
-  console.log(`  Bob final balance:   ${bobFinal} PROP`);
-
-  // ── Final Summary ────────────────────────────────────────────────────────
-  console.log("\n" + "═".repeat(60));
-  console.log("  FINAL TOKEN DISTRIBUTION");
-  console.log("═".repeat(60));
-
-  const allHolders = [{ name: "Owner", address: owner.address }, ...buyers.map(b => ({ name: b.name, address: b.signer.address }))];
-  for (const h of allHolders) {
-    const bal = ethers.formatUnits(await propertyToken.balanceOf(h.address), 18);
-    const pct = await propertyToken.ownershipPercent(h.address);
-    console.log(`  ${h.name.padEnd(6)}: ${String(bal).padStart(5)} PROP  (${pct}% ownership)`);
-  }
-
-  console.log("\n✅ Simulation complete!");
+  console.log("\n✅ Multi-Property Simulation complete!");
 }
 
 main().catch((err) => {

@@ -28,14 +28,15 @@ contract PropertyToken is ERC20, Ownable {
     constructor(
         string memory _propertyName,
         string memory _propertyAddr,
-        uint256 _propertyValueInr
-    ) ERC20("PropertyToken", "PROP") Ownable(msg.sender) {
+        uint256 _propertyValueInr,
+        address initialOwner
+    ) ERC20("PropertyToken", "PROP") Ownable(initialOwner) {
         propertyName = _propertyName;
         propertyAddress = _propertyAddr;
         propertyValueInr = _propertyValueInr;
 
-        // Mint all 100 tokens to the owner
-        _mint(msg.sender, TOTAL_TOKENS);
+        // Mint all 100 tokens to the specified owner
+        _mint(initialOwner, TOTAL_TOKENS);
 
         emit PropertyTokenized(_propertyName, _propertyAddr, _propertyValueInr, TOTAL_TOKENS);
     }

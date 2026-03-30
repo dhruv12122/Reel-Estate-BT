@@ -31,7 +31,7 @@ contract RentalDistribution is Ownable {
     event RentalDeposited(uint256 indexed epochIndex, uint256 amount, uint256 timestamp);
     event DividendClaimed(address indexed user, uint256 indexed epochIndex, uint256 amount);
 
-    constructor(address _propertyToken) Ownable(msg.sender) {
+    constructor(address _propertyToken, address initialOwner) Ownable(initialOwner) {
         propertyToken = PropertyToken(_propertyToken);
     }
 

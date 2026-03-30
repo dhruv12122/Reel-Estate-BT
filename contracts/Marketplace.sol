@@ -33,7 +33,7 @@ contract Marketplace is Ownable {
     event ListingCreated(uint256 indexed listingId, address indexed seller, uint256 amount, uint256 price);
     event ListingCancelled(uint256 indexed listingId, address indexed seller);
 
-    constructor(address _propertyToken, uint256 _pricePerToken) Ownable(msg.sender) {
+    constructor(address _propertyToken, uint256 _pricePerToken, address initialOwner) Ownable(initialOwner) {
         propertyToken = PropertyToken(_propertyToken);
         pricePerToken = _pricePerToken;
     }
